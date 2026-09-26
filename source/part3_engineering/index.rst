@@ -10,8 +10,8 @@
 .. toctree::
    :maxdepth: 1
 
-   chapter_09_evaluation
-   chapter_10_observability
-   chapter_11_reliability
-   chapter_12_security_compliance
-   chapter_13_cost_deployment
+   chapter_10_evaluation
+   chapter_11_observability
+   chapter_12_reliability
+   chapter_13_security_compliance
+   chapter_14_cost_deployment

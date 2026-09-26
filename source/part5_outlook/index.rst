@@ -9,5 +9,5 @@
 .. toctree::
    :maxdepth: 1
 
-   chapter_21_protocols_ecosystem
-   chapter_22_trends
+   chapter_22_protocols_ecosystem
+   chapter_23_trends

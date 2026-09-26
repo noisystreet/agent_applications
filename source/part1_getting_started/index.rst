@@ -10,5 +10,6 @@
    :maxdepth: 1
 
    chapter_01_what_is_agent
-   chapter_02_quickstart
-   chapter_03_prompt_context
+   chapter_02_agent_products
+   chapter_03_quickstart
+   chapter_04_prompt_context

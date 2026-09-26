@@ -14,10 +14,10 @@
 .. toctree::
    :maxdepth: 1
 
-   chapter_14_coding_assistant
-   chapter_15_knowledge_assistant
-   chapter_16_devops
-   chapter_17_office_workflow
-   chapter_18_data_analysis
-   chapter_19_customer_service
-   chapter_20_personal_assistant
+   chapter_15_coding_assistant
+   chapter_16_knowledge_assistant
+   chapter_17_devops
+   chapter_18_office_workflow
+   chapter_19_data_analysis
+   chapter_20_customer_service
+   chapter_21_personal_assistant

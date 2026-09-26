@@ -9,8 +9,8 @@
 .. toctree::
    :maxdepth: 1
 
-   chapter_04_tool_calling
-   chapter_05_memory_knowledge
-   chapter_06_planning_reasoning
-   chapter_07_multi_agent
-   chapter_08_computer_use
+   chapter_05_tool_calling
+   chapter_06_memory_knowledge
+   chapter_07_planning_reasoning
+   chapter_08_multi_agent
+   chapter_09_computer_use
