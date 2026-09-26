@@ -1,0 +1,38 @@
+# pre-commit 配置
+# 安装: pip install pre-commit && pre-commit install
+# 手动运行全部检查: pre-commit run --all-files
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+      - id: trailing-whitespace
+        # RST 中行尾空白不影响渲染，且可能出现在字面块内，故不处理
+        exclude: '\.rst$'
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.3.0
+    hooks:
+      - id: codespell
+        files: '\.(md|py|sh|yml|yaml)$'
+
+  - repo: local
+    hooks:
+      - id: check-rst
+        name: RST 语法检查（Sphinx dummy builder）
+        entry: bash scripts/check-rst.sh --staged
+        language: system
+        files: '\.rst$'
+        pass_filenames: false
+      - id: check-cjk-spacing
+        name: CJK 间距检查
+        entry: python3 scripts/check-cjk-spacing.py
+        language: system
+        files: '\.rst$'
