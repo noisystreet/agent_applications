@@ -83,7 +83,7 @@ ReAct：边想边做
    目标：这个仓库的测试怎么跑？
 
    [思考] 先看项目根目录的说明与配置，确认测试框架和命令
-   [行动] glob("**/pyproject.toml")
+   [行动] glob("*.toml")
    [观察] pyproject.toml
    [思考] 读取测试相关配置
    [行动] read("pyproject.toml")
