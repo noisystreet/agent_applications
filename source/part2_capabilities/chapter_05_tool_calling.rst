@@ -127,7 +127,7 @@
    * - ``edit`` / ``write``
      - 写入
      - 修改或新建文件，产生副作用
-   * - ``bash``
+   * - ``shell``
      - 任意命令
      - 执行构建、测试、Git 等，能力与破坏力最大
    * - ``webfetch``
@@ -255,8 +255,9 @@
 次数上限与预算上限——这些是第 3 章说的"出口"。三种情况要特别警惕：
 
 - **对非幂等写操作自动重试**。第一次可能已经成功，只是响应丢了；再试一次就是重复下单。
-- **同一调用反复出现**。模型卡在同一个错误上时，给它更多轮次只会烧钱。OpenCode 内置的
-  ``doom_loop`` 检测会在同一调用以相同输入重复三次时停下来问（第 3 章），就是为这种情况准备的。
+- **同一调用反复出现**。模型卡在同一个错误上时，给它更多轮次只会烧钱。OpenCode 2 的权限
+  体系不再提供旧版的 ``doom_loop`` 动作，不能指望默认拦截；应依靠指令中的重试上限、任务
+  预算、循环守卫插件或外部监控，在发现重复空转时中断并人工检查（第 3 章）。
 - **把业务失败当异常重试**。库存不足重试一百次也不会变成有货，应当把结果交给模型改计划或转人工。
 
 常用工具生态
@@ -273,11 +274,11 @@
      - 优点
      - 代价与适用场景
    * - 内置工具
-     - ``read``、``edit``、``bash`` 等
+     - ``read``、``edit``、``shell`` 等
      - 与运行时配合好，权限细，开箱即用
      - 只覆盖通用能力；适合文件与代码任务
    * - 命令行
-     - 经 ``bash`` 调用 git、pytest、内部 CLI
+     - 经 ``shell`` 调用 git、pytest、内部 CLI
      - 复用现成工具，无需封装
      - 命令是自由文本，权限难细分；适合只读或沙箱内使用
    * - MCP 服务
@@ -289,37 +290,40 @@
      - 边界清晰、可审计、可限流
      - 需要开发和维护；适合核心业务系统
 
-内置工具是起点。OpenCode 提供的是最小原语：查找、读取、编辑、执行、取网页。它们不试图覆盖
-每个场景，而是靠组合完成大多数任务；其中 ``bash`` 是万能逃生口，也是最需要约束的一个。能
-用只读工具解决的事，不要动 ``bash``；必须执行命令时，走权限审批或沙箱。
+内置工具是起点。OpenCode 提供的是最小原语：查找、读取、编辑、执行、联网检索与取网页。它们
+不试图覆盖每个场景，而是靠组合完成大多数任务；其中 ``shell`` 是万能逃生口，也是最需要约束
+的一个。能用只读工具解决的事，不要动 ``shell``；必须执行命令时，走权限审批或沙箱。
 
 MCP 解决的是"接什么"的问题：把工具服务从 Agent 里剥离出来，用一个协议对接，换 Agent 不必
-重写一遍，一个服务也能给多个 Agent 用。在 OpenCode 里，MCP 服务器通过 ``opencode.json`` 的
-``mcp`` 字段声明，分为本地进程与远程服务两类：
+重写一遍，一个服务也能给多个 Agent 用。在 OpenCode 2 里，MCP 服务器通过
+``opencode.jsonc`` 的 ``mcp.servers`` 声明，分为本地进程与远程服务两类：
 
 .. code-block:: json
-   :caption: opencode.json
+   :caption: opencode.jsonc
 
    {
      "$schema": "https://opencode.ai/config.json",
      "mcp": {
-       "docs": {
-         "type": "remote",
-         "url": "https://mcp.example.com/docs",
-         "enabled": true
-       },
-       "filesystem": {
-         "type": "local",
-         "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "./data"],
-         "enabled": true
+       "servers": {
+         "docs": {
+           "type": "remote",
+           "url": "https://mcp.example.com/docs"
+         },
+         "filesystem": {
+           "type": "local",
+           "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "./data"]
+         }
        }
      }
    }
 
-上面只展示配置结构，实际接入时把地址、命令与参数换成你要用的服务。本地服务器是会在你机器上
-执行的代码，远程服务器会看到你发给它的数据，两者都需要信任评估；生产环境建议锁定版本、限制
-可访问的目录与网络，并沿用运行时的权限策略（第 13、22 章）。另一个常见问题是工具数量：
-挂一组 MCP 服务器可能瞬间多出几十个工具，把上下文填满，按需启用比全量挂载更现实。
+上面只展示配置结构，实际接入时把地址、命令与参数换成你要用的服务。OpenCode 2 不再把服务器
+名直接放在 ``mcp`` 下，旧版的 ``enabled: true`` 也改为需要禁用时写 ``disabled: true``。
+本地服务器是会在你机器上执行的代码，远程服务器会看到你发给它的数据，两者都需要信任评估；
+生产环境建议锁定版本、限制可访问的目录与网络，并沿用运行时的权限策略（第 13、22 章）。
+OpenCode 2 默认通过 Code Mode 聚合暴露 MCP 工具以减轻模型工具列表的上下文占用，需要在单个
+服务上关掉时设置 ``"codemode": false``；也可以用 ``permissions`` 中的
+``<server>_<tool>`` 动作拒绝或隐藏指定工具，而不必断开整个服务器。
 
 核心业务系统推荐自己封装专用工具，而不是暴露一个通用的 ``http_request`` 或 ``execute_sql``。
 通用工具的破坏半径和注入面都太大：模型可以请求任意 URL、任意语句，参数校验、权限与审计几乎
@@ -337,35 +341,37 @@ MCP 解决的是"接什么"的问题：把工具服务从 Agent 里剥离出来�
 谁允许它做、做完能不能查、出事能不能恢复。这部分在第三篇还会展开，这里先给出一套能立刻落地
 的最小做法。
 
-第一道闸是权限。OpenCode 的 ``permission`` 对每个工具给出三档策略：``"allow"`` 直接执行、
-``"ask"`` 弹窗审批、``"deny"`` 直接阻止，规则"最后匹配的优先"，所以通配规则要放在最前面。
-下面的配置把 ``bash`` 默认收紧，只放行几条明确命令：
+第一道闸是权限。OpenCode 2 用 ``permissions`` 规则对每个动作给出三档策略：``"allow"`` 直接
+执行、``"ask"`` 弹窗审批、``"deny"`` 直接阻止；每条规则包含 ``action``、``resource`` 与
+``effect``，按顺序合并并取最后匹配，涉及多个资源时任一 ``deny`` 即拒绝。下面的配置把编辑、
+shell 与外部网页访问默认收紧，只放行几条明确命令：
 
 .. code-block:: json
-   :caption: opencode.json
+   :caption: opencode.jsonc
 
    {
      "$schema": "https://opencode.ai/config.json",
-     "permission": {
-       "edit": "ask",
-       "bash": {
-         "*": "deny",
-         "git status": "allow",
-         "git diff*": "allow",
-         "uv run pytest*": "allow"
-       },
-       "webfetch": "ask"
-     }
+     "permissions": [
+       { "action": "edit", "resource": "*", "effect": "ask" },
+       { "action": "shell", "resource": "*", "effect": "deny" },
+       { "action": "shell", "resource": "git status *", "effect": "allow" },
+       { "action": "shell", "resource": "git diff *", "effect": "allow" },
+       { "action": "shell", "resource": "uv run pytest *", "effect": "allow" },
+       { "action": "webfetch", "resource": "*", "effect": "ask" },
+       { "action": "external_directory", "resource": "*", "effect": "ask" }
+     ]
    }
 
-需要特别提醒：命令字符串的模式匹配是便利手段，不是安全边界。``git diff*`` 这样的规则并不能
-阻止在命令后面拼接别的语句，别名与脚本也可能绕过。真正的隔离要靠 **沙箱（Sandbox）**、容器、
-只读挂载与最小权限凭据，靠 **最小权限（Least Privilege）** 与 **人在回路（HITL）** 控制高
-风险动作——删除、推送、改动生产配置、付款、对外发送消息。第 13 章会专门讲这一层。
+需要特别提醒：OpenCode 2 的基础策略默认允许大多数动作，工作区外目录默认也不询问，因此
+不加规则就等于宽权限；上例只是最小收紧示例，实际使用应按任务补充与审计。命令字符串的
+模式匹配是便利手段，不是安全边界。``git diff *`` 这样的规则并不能阻止在命令后面拼接别的
+语句，别名与脚本也可能绕过。真正的隔离要靠 **沙箱（Sandbox）**、容器、只读挂载与最小权限
+凭据，靠 **最小权限（Least Privilege）** 与 **人在回路（HITL）** 控制高风险动作——删除、
+推送、改动生产配置、付款、对外发送消息。第 13 章会专门讲这一层。
 
 第二道闸是工具集裁剪。不是每个 Agent 都需要全部工具：探索阶段用只读模式，评审 Agent 不给
 写权限，面向客户的 Agent 不挂 shell，数据分析 Agent 用只读查询而不是通用执行。第 3 章提到的
-计划模式与构建模式就是现成的示范：同一套循环，换一套工具，风险等级完全不同。
+Plan 与 Build 代理就是现成的示范：同一套循环，换一套工具，风险等级完全不同。
 
 第三是恢复能力。优先选择可逆的工具设计：编辑靠版本控制与 ``/undo`` 回滚，删除用软删除，
 写入前留 diff 或快照，关键操作支持补偿。一个不能回滚的高危工具，应当默认需要审批，而不是默认

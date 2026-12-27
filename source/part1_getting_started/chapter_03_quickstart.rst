@@ -15,23 +15,25 @@ Agent 与一次普通对话的差别：多出来的不是"更聪明的模型"，
 
 .. note::
 
-   本章以 OpenCode 作为现成 Agent 的参照实现，命令与配置取自官方文档在写作时的用法。
-   这类产品迭代较快，实际使用时请以官方文档为准；统一环境说明与依赖清单见附录 C。
+   本章以 OpenCode 作为现成 Agent 的参照实现，命令与配置按官方文档整理（更新至 2026 年
+   12 月，对应 OpenCode 2）。这类产品迭代较快，实际使用时请以官方文档为准。
 
 认识 OpenCode
 --------------------------------------------
 
 OpenCode 是一个开源的 AI 编程 Agent，源码托管在 GitHub 的 ``anomalyco/opencode`` 仓库。它以
-终端界面（TUI）为主要入口，同时提供桌面应用与 IDE 扩展，三者共享同一套能力。对本书来说，
+终端界面（TUI）为主要入口，同时提供桌面应用与 Web 界面，它们共享同一套能力。对本书来说，
 它有几个特点尤其有用：
 
 - 开源可读。控制循环、工具系统与权限模型的实现都在源码里，读到的是可核对的逻辑，而不是
   一句"由大模型驱动"；
-- 模型中立。可以接入任意提供商的模型，也内置了开箱即用的免费模型，不被单一厂商绑定；
+- 模型中立。可以通过 ``/connect`` 接入多家提供商的模型，也可以登录 OpenCode Console 使用
+  免费模型，不被单一厂商绑定；
 - 终端可观察。每一次决策与工具调用都留在终端里，还能导出成结构化事件，适合当作一台
   "透明的 Agent"来研究；
-- 权限可控。每个工具的行为都能逐项设置放行策略，而不是一个全局开关；
-- 会话可分享。会话能导出或生成只读链接，便于复现与讨论（第 11 章）。
+- 权限可控。每个工具的行为都能按动作与资源逐条设置放行、询问或拒绝规则，而不是一个全局
+  开关；
+- 会话可导出。会话能导出为结构化 JSON，便于复现、审阅与交接（第 11 章）。
 
 正因为这几点，本书后续与编程 Agent 有关的示例都以它作为参照实现；第 15 章会用它串起完整的
 工程流程。本章只做一件事：把 OpenCode 当作一台"可以观察的 Agent"跑起来。它的每一次决策、
@@ -43,63 +45,57 @@ OpenCode 是一个开源的 AI 编程 Agent，源码托管在 GitHub 的 ``anoma
 第一步是把 OpenCode 装到本机。它需要一个现代终端模拟器（WezTerm、Alacritty、Ghostty、
 Kitty 等均可），除此之外没有别的硬性依赖。
 
-Linux 与 macOS 上最简单的方式是一行安装脚本：
+Linux 与 macOS 上最简单的方式是 v2 安装脚本：
 
 .. code-block:: bash
 
-   curl -fsSL https://opencode.ai/install | bash
+   curl -fsSL https://opencode.ai/v2/install | bash
 
 也可以走包管理器。装了 Node.js 的读者可以：
 
 .. code-block:: bash
 
-   npm install -g opencode-ai
+   npm install -g @opencode/cli
 
 macOS 与 Linux 还可以用 Homebrew 的 tap：
 
 .. code-block:: bash
 
-   brew install anomalyco/tap/opencode
+   brew install anomalyco/tap/opencode-v2
 
-Windows 读者建议直接用安装包。打开官方下载页 ``opencode.ai/download``，在 OpenCode 桌面版
-一栏选择 Windows (x64)，下载 ``.exe`` 安装器后双击，按向导走完即可，不必预先安装 Node.js 或
-WSL。如果你更习惯命令行，也可以用 Chocolatey 或 Scoop 安装：
-
-.. code-block:: bash
-
-   choco install opencode
-   scoop install opencode
-
-官方对 Windows 的首选建议是在 WSL 中运行终端版，性能与功能完整度更好；它与上面的桌面版
-并不冲突，需要时可以都装。安装完成后确认一下版本：
+OpenCode 2 的官方文档不再支持通过 Windows 包管理器安装 CLI。Windows 读者可以从官网下载
+桌面版安装包，或按官方建议在 WSL 中运行终端版；两种方式并不冲突，需要时可以都装。官方
+安装脚本与 npm 包会自动选择对应平台与 CPU 的原生二进制。安装完成后确认一下版本：
 
 .. code-block:: bash
 
    opencode --version
 
-接下来选择模型。OpenCode 自己不出模型，但它内置了一批免费模型，开箱即可使用，跑通本章
-不需要自备付费密钥。启动 ``opencode`` 后在输入框执行 ``/models``，会列出当前可选的模型并
-允许直接切换，名字里带 Free 的就是免费模型。
+接下来选择模型。OpenCode 自己不出模型，它把各家模型统一接进来。启动 ``opencode`` 后在输入
+框执行 ``/connect``，可以登录 OpenCode Console 账号，或填入其他提供商的 API Key；连接完成后
+执行 ``/models`` 查看当前可用的模型并切换。OpenCode Console 的免费模型名字里通常带 Free，
+但需要先完成账号连接；你也可以直接使用自己的模型密钥。
 
-命令行也能查看这份清单。模型名写作 ``provider/model``，免费模型来自 ``opencode`` 这个提供
-商，例如 ``opencode/big-pickle``：
+命令行也能查看这份清单。模型名写作 ``provider/model``：
 
 .. code-block:: bash
 
    opencode models
 
-选定之后，非交互模式用 ``--model`` 指定本次要用哪一个：
+选定模型后，非交互模式用 ``--model`` 指定本次使用的 ``provider/model``，值从上面的清单里
+取：
 
 .. code-block:: bash
 
-   opencode run --model opencode/big-pickle "用一句话解释什么是控制循环"
+   opencode run --model provider/model "用一句话解释什么是控制循环"
 
 .. tip::
 
-   免费模型的名单会变。厂商给的额度和 OpenCode 挑选的免费模型都可能随版本更新而调整，
-   今天能用的名字明天就可能下架，也可能多出几个新的。所以别记死某个名字，养成用
-   ``/models`` 现查的习惯。它通常还有速率与每日额度限制，密集调试时可能被限流或排队，
-   遇到响应变慢或直接失败，先怀疑额度，而不是自己的代码。
+   免费模型的名单与额度会变。OpenCode 挑选的免费模型和厂商额度都可能随版本更新而调整，
+   今天能用的名字明天就可能下架，也可能多出几个新的。上面命令里的 ``provider/model``
+   只是占位，实际使用时替换成 ``/models`` 或 ``opencode models`` 显示的名字。如果不想每次
+   指定模型，可以先在 ``opencode.jsonc`` 里配置默认模型。免费模型通常有速率与每日额度限制，
+   密集调试时可能被限流或排队，遇到响应变慢或直接失败，先怀疑额度，而不是自己的代码。
 
 第一次模型调用
 --------------------------------------------
@@ -115,8 +111,9 @@ WSL。如果你更习惯命令行，也可以用 Chocolatey 或 Scoop 安装：
 结构、构建命令、代码规范这些背景信息固化成文件。建议将它提交进 Git，之后每次会话都会自动
 读取。
 
-TUI 里输入 ``@`` 可以模糊搜索文件，按 Tab 在计划模式与构建模式之间切换，输入 ``/`` 会列出
-所有斜杠命令。这些暂时不用记，知道它们存在即可。
+TUI 里输入 ``@`` 可以模糊搜索文件，按 ``Shift+Tab`` 在 Build、Plan 等 Agent 之间循环切换
+（也可以输入 ``/agents`` 选择），输入 ``/`` 会列出常用斜杠命令。这些暂时不用记，知道它们
+存在即可。
 
 要看清"一次模型调用"的最小形态，用非交互模式跑一个不需要任何外部信息的问题：
 
@@ -186,10 +183,11 @@ OpenCode 去执行（行动），把结果作为新消息交回模型（观察�
 - 出口要显式。第 1 章列过四种终止条件——任务完成、达到轮次或预算上限、工具连续失败、需要
   人工确认，成熟产品会把它们都实现出来。
 
-OpenCode 把这些要点做成了产品功能。TUI 里按 Tab 切换的计划模式与构建模式，本质是两套提示词
-加两套工具集：计划模式只读、只给方案，构建模式可以改代码，而两者背后的循环完全一样。
-``/undo`` 会把上一轮的改动回滚、并把对话退回那个位置，``/redo`` 反之——这正是"状态可回退"
-在成熟产品里的样子。想确认循环确实存在，用 ``--format json`` 再看一遍事件流就够了。
+OpenCode 把这些要点做成了产品功能。TUI 里用 ``Shift+Tab``\（或 ``/agents``）切换的 Plan 与
+Build 是两个内置 Agent：Plan 默认禁止修改普通项目文件，只负责探索并给出方案（需要时可以
+写规划文件）；Build 可以修改代码与执行命令，两者背后的循环完全一样。``/undo`` 会把上一轮
+的改动回滚、并把对话退回那个位置，``/redo`` 反之——这正是"状态可回退"在成熟产品里的样子。
+想确认循环确实存在，用 ``--format json`` 再看一遍事件流就够了。
 
 给 Agent 装上第一个工具
 --------------------------------------------
@@ -200,38 +198,43 @@ OpenCode 把这些要点做成了产品功能。TUI 里按 Tab 切换的计划�
 
 .. tip::
 
-   想亲眼看到这一点，可以在 TUI 里按 Tab 切到计划模式，或用 ``--agent`` 指定一个只读代理，
-   把工具收起来再问同一个问题。你会发现它要么坦白不知道，要么给出一个编造的数字。
+   想亲眼看到这一点，可以在 TUI 里用 ``Shift+Tab`` 切到 Plan Agent，或用 ``--agent plan``
+   指定一个只读代理，把写工具收起来再问同一个问题。你会发现它要么坦白不知道，要么给出一个
+   编造的数字。
 
 工具要能被调用，得先让模型知道"有哪些工具、每个工具要什么参数"。主流模型提供商把这套约定收进
 了接口本身，这就是 **工具调用（Tool Calling）**：请求里附带工具的 JSON Schema，模型的回复里
 带回结构化的调用请求，程序执行后把结果按约定格式回灌。OpenCode 内置了一批常用工具：
-``read``、``glob``、``grep``、``edit``、``bash``、``webfetch`` 等，我们刚看到的"找文件"
-「读内容」「改代码」都由它们完成。
+``read``、``glob``、``grep``、``edit``、``write``、``patch``、``shell``、``webfetch``、
+``websearch`` 等，我们刚看到的"找文件"「读内容」「改代码」都由它们完成。
 
 工具的威力同时也是风险。能改文件的工具可以删掉文件，能执行命令的工具能推送代码。因此
-OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三种：``"allow"`` 直接执行、
-``"ask"`` 弹窗审批、``"deny"`` 直接阻止。它既支持整体设置，也支持按工具输入做细粒度规则，
-规则遵循"最后匹配的优先"，因此常把通配的 ``"*"`` 放在最前面。
+OpenCode 用 ``permissions`` 规则逐项控制每个动作的行为，每条规则由 ``action``\（动作）、
+``resource``\（资源）与 ``effect``\（效果）组成，效果只有三种：``"allow"`` 直接执行、
+``"ask"`` 弹窗审批、``"deny"`` 直接阻止。规则按顺序合并，取最后一条匹配的规则；涉及多个
+资源时，任一 ``deny`` 即拒绝，否则有 ``ask`` 就询问。因此通常把宽泛规则放在前面，再用更
+具体的规则收窄或放开。
 
 .. code-block:: json
-   :caption: opencode.json
+   :caption: opencode.jsonc
 
    {
      "$schema": "https://opencode.ai/config.json",
-     "permission": {
-       "edit": "ask",
-       "bash": {
-         "*": "ask",
-         "git *": "allow",
-         "rm *": "deny"
-       }
-     }
+     "permissions": [
+       { "action": "edit", "resource": "*", "effect": "ask" },
+       { "action": "shell", "resource": "*", "effect": "ask" },
+       { "action": "shell", "resource": "git status *", "effect": "allow" },
+       { "action": "shell", "resource": "git diff *", "effect": "allow" },
+       { "action": "shell", "resource": "rm *", "effect": "deny" },
+       { "action": "external_directory", "resource": "*", "effect": "ask" }
+     ]
    }
 
-默认值偏宽松，但有两处例外值得记住：``doom_loop``\（同一调用以相同输入重复三次）与
-``external_directory``\（访问工作目录之外的路径）默认都是 ``"ask"``；``read`` 默认放行，但
-``.env`` 类文件默认拒绝。这些默认值的设计意图很清楚——宁可多问一次，也不默认交出破坏力。
+需要特别注意 OpenCode 2 的默认策略相当宽松：所有 Agent 的基础策略默认允许所有动作，只有
+``.env`` 与 ``*.env.*`` 读取默认询问（``.env.example`` 放行）；工作区之外路径默认也允许，
+``external_directory`` 不会主动弹窗。旧版本里默认询问的 ``doom_loop`` 权限动作在 v2 中已
+不再提供。也就是说，安全边界需要你自己写收窄规则，不要沿用旧教程里"默认会多问一次"的
+印象。
 
 .. list-table::
    :header-rows: 1
@@ -240,9 +243,10 @@ OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三�
    * - 概念
      - OpenCode 中的对应物
    * - 工具集
-     - 内置 ``read``、``glob``、``grep``、``edit``、``bash``、``webfetch`` 等
+     - 内置 ``read``、``glob``、``grep``、``edit``、``write``、``patch``、``shell``、
+       ``webfetch``、``websearch`` 等
    * - 工具的执行与放行
-     - 运行时执行，并由 ``permission`` 决定放行、询问还是拒绝
+     - 运行时执行，并由 ``permissions`` 规则决定放行、询问还是拒绝
    * - 系统提示词
      - 项目根目录的 ``AGENTS.md``\（用 ``/init`` 生成，建议提交到 Git）
    * - 扩展新工具
@@ -264,17 +268,20 @@ OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三�
 
    opencode models --refresh
 
-第二类是行为不符预期。这时不要靠猜，要靠证据。OpenCode 会把每一步都留在会话里：
+第二类是行为不符预期。这时不要靠猜，要靠证据。OpenCode 2 默认把日志写到
+``~/.local/share/opencode/log/opencode.log``，也可以把结构化会话导出：
 
 .. code-block:: bash
 
-   opencode --log-level DEBUG --print-logs run "统计这个项目里有多少个 Python 文件"
+   tail -f ~/.local/share/opencode/log/opencode.log
    opencode session list
-   opencode export
+   opencode session export ses_4f2a1c
 
-``opencode export`` 导出的会话就是一份完整的 **轨迹（Trajectory）**：每一轮的决策、工具调用
-与观察结果都在里面。TUI 里的 ``/share`` 还能生成只读链接，便于把问题复现给别人看。这套"能
-还原单次运行全貌"的能力就是 **可观测性（Observability）**，第 11 章会系统展开。
+把 ``ses_4f2a1c`` 换成 ``opencode session list`` 里实际的会话 ID。导出的会话就是一份完整的
+**轨迹（Trajectory）**：每一轮的决策、工具调用与观察结果都在里面；分享前可以加
+``--sanitize`` 去掉敏感内容。OpenCode 2 已移除公开只读链接分享，需要协作时改用导出文件或
+受控的配对访问。这套"能还原单次运行全貌"的能力就是 **可观测性（Observability）**，
+第 11 章会系统展开。
 
 第三类是成本。从一开始就养成查看用量的习惯：
 
@@ -285,9 +292,10 @@ OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三�
 它给出各会话的 token 用量与费用，对应的正是 **上下文窗口（Context Window）** 与预算这对
 约束——循环会成倍放大调用次数，费用往往超预期（第 14 章）。
 
-还有一种特殊现象：任务进度为零，Agent 却反复执行同一个动作。这是死循环。OpenCode 内置了
-``doom_loop`` 检测，同一调用以相同输入重复三次就会停下来问你，默认取 ``"ask"`` 正是为了拦住
-这种情况。
+还有一种特殊现象：任务进度为零，Agent 却反复执行同一个动作。这是死循环。OpenCode 2 的
+权限配置里不再有专门的 ``doom_loop`` 动作，不能指望默认会拦住你；应在 ``AGENTS.md`` 里
+写明失败重试上限与"连续失败要先停下说明原因"，同时给任务设置轮次与预算上限，必要时用
+插件或外部循环守卫拦截，发现空转时及时中断并检查会话轨迹。
 
 常见陷阱
 --------------------------------------------
@@ -296,12 +304,13 @@ OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三�
   写死在脚本或习惯里，迟早会突然失败，重要流程要留好切换的余地。
 - 把一次对话当作 Agent。没有循环、没有工具、没有状态，那只是聊天机器人。
 - 不给任何上下文就开工。跳过 ``/init``，Agent 只能猜项目结构与规范，返工不可避免。
-- 权限直接全开。图省事把 ``permission`` 整体设为 ``"allow"``，等于把 ``rm``、``push``
-  一起交了出去；从最小权限起步，按需要逐条放开。
+- 沿用宽松默认权限。OpenCode 2 默认允许大部分动作与工作区外访问，图省事不写规则，等于把
+  ``rm``、``push`` 一起交了出去；应从最小权限起步，用 ``permissions`` 显式收窄 shell、
+  edit 与外部目录。
 - 让 Agent 一次吞下整个仓库。把无关的大文件都塞进上下文，真正重要的约束反而被淹没，成本也
   随之上去了。
-- 只在错误的模式下干活。该先要方案时用了构建模式，代码已经被改了；先按 Tab 切到计划模式
-  评估，再切回来执行。
+- 只在错误的模式下干活。该先要方案时用了 Build，代码已经被改了；先用 ``Shift+Tab`` 或
+  ``/agents`` 切到 Plan 评估，再切回 Build 执行。
 - 只看成功案例。第一次跑通很容易造成"它能用"的错觉，务必补上失败与边界路径（第 10 章）。
 - 不留轨迹。没有会话记录，出了问题只能靠复述和猜测（第 11 章）。
 
@@ -315,8 +324,8 @@ OpenCode 用 ``permission`` 逐项控制每个工具的行为，取值只有三�
   才能获取真实信息。没有工具，它只能编。
 - 工具的能力边界就是 Agent 的破坏力边界。先用只读工具，权限从最小集合起步。
 - OpenCode 把这套机制做成了产品形态：``/init`` 生成 ``AGENTS.md`` 承载项目规则、
-  ``permission`` 控制动作放行、``--format json`` 与 ``opencode export`` 提供
-  **轨迹（Trajectory）** 级证据。
+  ``permissions`` 规则控制动作放行、``--format json`` 与
+  ``opencode session export`` 提供 **轨迹（Trajectory）** 级证据。
 
 下一章回到循环的输入端：把 system 提示词与上下文本身当作工程对象，让 Agent 的行为可预测、
 可回归。
