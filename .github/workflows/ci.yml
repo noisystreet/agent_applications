@@ -60,6 +60,14 @@ jobs:
           print('injected')
           PY
 
+      - name: Enhance SEO
+        uses: noisystreet/noisystreet.github.io/.github/actions/seo@main
+        with:
+          root: '_build/html'
+          base-url: 'https://noisystreet.github.io/agent_applications/'
+          site-name: '浅入深出 Agent 应用'
+          description: '从应用到工程构建能落地的 AI Agent 系统：模型能力、提示词与上下文工程、实战案例。'
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
